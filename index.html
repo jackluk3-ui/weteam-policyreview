@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WeTeam 理財資訊 — 內容目錄</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand-mark">WT</div>
+      <div class="brand-name">WeTeam 理財資訊<small>FINANCIAL INSIGHTS</small></div>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="wrap">
+      <h1 id="siteName">WeTeam 理財資訊</h1>
+      <p id="siteTag">專業案例 · 一按即讀</p>
+    </div>
+  </div>
+
+  <main class="wrap" id="catalog"></main>
+
+  <div class="footer">
+    這是內容目錄（顧問預覽用）。<br>
+    要追蹤客戶，請到 <a href="dashboard/index.html">儀表板</a> 為客戶產生專屬連結。
+  </div>
+
+  <script src="content-index.js"></script>
+  <script>
+    (function () {
+      var data = window.CONTENT_INDEX || { categories: [] };
+      if (data.site) {
+        document.getElementById("siteName").textContent = data.site.name || "";
+        document.getElementById("siteTag").textContent = data.site.tagline || "";
+        document.title = (data.site.name || "內容目錄");
+      }
+      var root = document.getElementById("catalog");
+      (data.categories || []).sort(function(a,b){return (a.order||0)-(b.order||0);}).forEach(function (cat) {
+        var sec = document.createElement("section");
+        sec.className = "cat";
+        var articles = (cat.articles || []).filter(function(a){return a.published !== false;});
+        var tiles = articles.map(function (a) {
+          return '<a class="tile" href="' + a.url + '">' +
+                   '<div class="thumb">' + (a.cover ? '<img src="' + a.cover + '" alt="">' : '') + '</div>' +
+                   '<div class="body"><h3>' + a.title + '</h3><p>' + (a.summary || "") + '</p></div>' +
+                 '</a>';
+        }).join("");
+        sec.innerHTML =
+          '<h2>' + cat.title + '</h2>' +
+          '<p class="cat-sub">' + (cat.subtitle || "") + '</p>' +
+          '<div class="grid">' + (tiles || '<p class="muted">此分類暫無文章</p>') + '</div>';
+        root.appendChild(sec);
+      });
+    })();
+  </script>
+</body>
+</html>

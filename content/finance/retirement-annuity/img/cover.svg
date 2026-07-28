@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#0b524c"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#c2853b"/>
+      <stop offset="1" stop-color="#e0b271"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#g)"/>
+  <circle cx="680" cy="90" r="150" fill="#ffffff" opacity="0.06"/>
+  <circle cx="120" cy="400" r="120" fill="#ffffff" opacity="0.05"/>
+  <!-- 上升柱狀圖：代表穩定累積 -->
+  <g transform="translate(150,300)">
+    <rect x="0"   y="-40"  width="46" height="40"  rx="6" fill="url(#gold)" opacity="0.85"/>
+    <rect x="70"  y="-72"  width="46" height="72"  rx="6" fill="url(#gold)" opacity="0.9"/>
+    <rect x="140" y="-104" width="46" height="104" rx="6" fill="url(#gold)"/>
+    <rect x="210" y="-140" width="46" height="140" rx="6" fill="#ffffff"/>
+    <rect x="280" y="-176" width="46" height="176" rx="6" fill="#ffffff"/>
+  </g>
+  <text x="60" y="110" font-family="'PingFang HK','Microsoft JhengHei',sans-serif" font-size="26" fill="#e6f4f1" font-weight="700" letter-spacing="4">理財規劃 · 案例</text>
+  <text x="60" y="170" font-family="'PingFang HK','Microsoft JhengHei',sans-serif" font-size="44" fill="#ffffff" font-weight="800">年金退休法</text>
+  <text x="60" y="215" font-family="'PingFang HK','Microsoft JhengHei',sans-serif" font-size="20" fill="#cfe8e3">打造自己的第二份人工</text>
+</svg>

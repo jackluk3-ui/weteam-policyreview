@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>顧問儀表板 — WeTeam</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body class="dash">
+  <header class="dash-head">
+    <div class="wrap">
+      <h1>📊 顧問儀表板</h1>
+      <span class="demo-badge">示範模式</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <div class="panel">
+      <div class="panel-b" style="padding-top:16px">
+        <p class="muted" style="margin:0">
+          此為<strong>離線示範</strong>：真實數據來自你喺呢部裝置打開文章嘅紀錄（localStorage），另加幾位種子客戶展示全貌。
+          上雲後，數據會改由雲端匯總，跨裝置／微信打開都睇到。
+        </p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">👥 客戶 <span class="muted" id="clientCount"></span></div>
+      <div class="panel-b" id="clientList"></div>
+    </div>
+
+    <div class="panel" id="detailPanel" style="display:none">
+      <div class="panel-h">
+        <span id="detailName">客戶詳情</span>
+        <button class="btn-sm btn-ghost" onclick="WeTeamDash.back()">← 返回</button>
+      </div>
+      <div class="panel-b" id="detailBody"></div>
+    </div>
+
+  </main>
+
+  <div class="footer">WeTeam · 顧問私人檢視（上雲後建議以 Cloudflare Access 保護）</div>
+
+  <script src="../content-index.js"></script>
+  <script>
+  var WeTeamDash = (function () {
+    "use strict";
+
+    // ---------- 內容查找表 ----------
+    var CI = window.CONTENT_INDEX || { categories: [] };
+    var ART = {};   // articleId -> {title, url, sections:{id:title}}
+    (CI.categories || []).forEach(function (c) {
+      (c.articles || []).forEach(function (a) {
+        var secs = {};
+        (a.sections || []).forEach(function (s) { secs[s.id] = s.title; });
+        ART[a.id] = { title: a.title, url: a.url, sections: secs };
+      });
+    });
+
+    // ---------- 客戶名冊（token -> 名） ----------
+    var CLIENTS = { chan: "陳先生", amy: "李小姐", wong: "黃生" };
+
+    // ---------- 種子假數據（示範用）----------
+    // 形態同 track.js 送出嘅快照一致，方便統一計算。
+    function S(token, art, sid, dwellMs, scroll, cta, sections, agoMin) {
+      return { sessionId: sid, clientToken: token, articleId: art,
+               totalDwellMs: dwellMs, maxScrollPct: scroll, reachedCta: cta,
+               sections: sections, ts: Date.parse("2026-07-28T10:00:00Z") + agoMin*60000, name: "" };
+    }
+    var SEED = [
+      S("chan","art_retirement_annuity","seed-c1", 132000, 100, true,
+        [{id:"intro",ms:12000},{id:"problem",ms:22000},{id:"how",ms:28000},{id:"case",ms:58000},{id:"cta",ms:12000}], 0),
+      S("chan","art_retirement_annuity","seed-c2", 41000, 62, false,
+        [{id:"intro",ms:9000},{id:"problem",ms:18000},{id:"how",ms:14000},{id:"case",ms:0},{id:"cta",ms:0}], -1440),
+      S("amy","art_retirement_annuity","seed-a1", 23000, 40, false,
+        [{id:"intro",ms:11000},{id:"problem",ms:9000},{id:"how",ms:3000},{id:"case",ms:0},{id:"cta",ms:0}], -120),
+      S("wong","art_retirement_annuity","seed-w1", 88000, 100, true,
+        [{id:"intro",ms:8000},{id:"problem",ms:14000},{id:"how",ms:20000},{id:"case",ms:34000},{id:"cta",ms:12000}], -300)
+    ];
+
+    // ---------- 讀取真實 localStorage 事件 ----------
+    function realEvents() {
+      try { return JSON.parse(localStorage.getItem("weteam_events") || "[]"); }
+      catch (e) { return []; }
+    }
+
+    function allSessions() { return SEED.concat(realEvents()); }
+
+    // ---------- 匯總 ----------
+    function fmtDur(ms) {
+      var s = Math.round(ms / 1000);
+      if (s < 60) return s + " 秒";
+      var m = Math.floor(s / 60), r = s % 60;
+      return m + " 分 " + (r ? r + " 秒" : "");
+    }
+    function fmtWhen(ts) {
+      if (!ts) return "—";
+      var d = new Date(ts);
+      var p = function(n){return (n<10?"0":"")+n;};
+      return (d.getMonth()+1) + "月" + d.getDate() + "日 " + p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+
+    // 按客戶匯總
+    function byClient() {
+      var map = {};
+      allSessions().forEach(function (s) {
+        var t = s.clientToken || "anon";
+        if (!map[t]) map[t] = { token: t, name: CLIENTS[t] || (s.name || t), sessions: [], lastSeen: 0, totalDwell: 0 };
+        map[t].sessions.push(s);
+        map[t].totalDwell += (s.totalDwellMs || 0);
+        if ((s.ts || 0) > map[t].lastSeen) map[t].lastSeen = s.ts || 0;
+        if (s.name && !CLIENTS[t]) map[t].name = s.name;
+      });
+      return Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return b.lastSeen - a.lastSeen; });
+    }
+
+    // 某客戶按文章匯總
+    function clientArticles(token) {
+      var map = {};
+      allSessions().filter(function (s) { return (s.clientToken || "anon") === token; }).forEach(function (s) {
+        var a = s.articleId;
+        if (!map[a]) map[a] = { articleId: a, opens: 0, totalDwell: 0, bestDwell: 0, maxScroll: 0, cta: false, lastSeen: 0, sections: {} };
+        var m = map[a];
+        m.opens += 1;
+        m.totalDwell += (s.totalDwellMs || 0);
+        m.bestDwell = Math.max(m.bestDwell, s.totalDwellMs || 0);
+        m.maxScroll = Math.max(m.maxScroll, s.maxScrollPct || 0);
+        m.cta = m.cta || !!s.reachedCta;
+        m.lastSeen = Math.max(m.lastSeen, s.ts || 0);
+        (s.sections || []).forEach(function (x) { m.sections[x.id] = (m.sections[x.id] || 0) + (x.ms || 0); });
+      });
+      return Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return b.lastSeen - a.lastSeen; });
+    }
+
+    // ---------- 畫面 ----------
+    var elClients = document.getElementById("clientList");
+    var elCount   = document.getElementById("clientCount");
+    var elPanel   = document.getElementById("detailPanel");
+    var elName    = document.getElementById("detailName");
+    var elBody    = document.getElementById("detailBody");
+
+    function renderClients() {
+      var list = byClient();
+      elCount.textContent = "（" + list.length + " 位）";
+      if (!list.length) { elClients.innerHTML = '<div class="empty">未有任何閱讀紀錄。<br>試吓開一篇文章連結（例如 …/index.html?c=chan）再返嚟。</div>'; return; }
+      elClients.innerHTML = list.map(function (c) {
+        return '<div class="client-row" onclick="WeTeamDash.open(\'' + c.token + '\')">' +
+                 '<div class="avatar">' + (c.name || "?").slice(0,1) + '</div>' +
+                 '<div class="client-meta"><div class="nm">' + c.name + '</div>' +
+                   '<div class="sub">連結代號 ' + c.token + ' · 最後瀏覽 ' + fmtWhen(c.lastSeen) + '</div></div>' +
+                 '<span class="pill">總 ' + fmtDur(c.totalDwell) + '</span>' +
+               '</div>';
+      }).join("");
+    }
+
+    function bars(sections, secTitles) {
+      var rows = Object.keys(sections).map(function (id) { return { id: id, ms: sections[id] }; })
+        .sort(function (a, b) { return b.ms - a.ms; });
+      var max = rows.reduce(function (m, r) { return Math.max(m, r.ms); }, 1);
+      if (!rows.length || max <= 0) return '<p class="muted">未有分節數據</p>';
+      return '<div class="bars">' + rows.map(function (r) {
+        var pct = Math.round((r.ms / max) * 100);
+        var name = (secTitles && secTitles[r.id]) || r.id;
+        return '<div class="bar-row"><div class="bar-top"><span class="bar-name">' + name + '</span>' +
+               '<span class="muted">' + fmtDur(r.ms) + '</span></div>' +
+               '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+      }).join("") + '</div>';
+    }
+
+    function open(token) {
+      var c = byClient().filter(function (x) { return x.token === token; })[0];
+      var arts = clientArticles(token);
+      elName.textContent = (c ? c.name : token) + "　的閱讀紀錄";
+      var html = "";
+      if (!arts.length) { html = '<div class="empty">此客戶未有閱讀紀錄</div>'; }
+      arts.forEach(function (m) {
+        var info = ART[m.articleId] || { title: m.articleId, sections: {}, url: "#" };
+        var secTitles = info.sections;
+        var topSecId = Object.keys(m.sections).sort(function(a,b){return m.sections[b]-m.sections[a];})[0];
+        var topSecName = (secTitles && secTitles[topSecId]) || topSecId;
+        var link = "../" + (info.url || "") + "?c=" + token;
+        html +=
+          '<div class="panel" style="box-shadow:none;margin:10px 0;border:1px solid var(--line)">' +
+            '<div class="panel-h" style="font-size:14px">' + info.title +
+              '<span class="' + (m.cta ? 'pill' : 'pill warn') + '">' + (m.cta ? '✔ 已到預約區' : '未到預約區') + '</span></div>' +
+            '<div class="panel-b">' +
+              '<div class="kpis">' +
+                '<div class="kpi"><div class="k-num">' + m.opens + '</div><div class="k-lbl">打開次數</div></div>' +
+                '<div class="kpi"><div class="k-num">' + fmtDur(m.bestDwell) + '</div><div class="k-lbl">最長單次停留</div></div>' +
+                '<div class="kpi"><div class="k-num">' + m.maxScroll + '%</div><div class="k-lbl">最深揭動</div></div>' +
+                '<div class="kpi"><div class="k-num" style="font-size:14px;padding-top:4px">' + fmtWhen(m.lastSeen) + '</div><div class="k-lbl">最後瀏覽</div></div>' +
+              '</div>' +
+              '<p class="muted" style="margin:14px 0 4px">🔥 停留最耐嘅一節：<strong style="color:var(--brand)">' + (topSecName||"—") + '</strong>（' + fmtDur(m.sections[topSecId]||0) + '）</p>' +
+              bars(m.sections, secTitles) +
+              '<div class="link-box">📎 此客戶專屬連結：' + link + '<br><span style="color:var(--ink-soft)">＊上雲後換成你嘅網域，例如 https://你的域名/…?c=' + token + '</span></div>' +
+            '</div>' +
+          '</div>';
+      });
+      elBody.innerHTML = html;
+      elPanel.style.display = "";
+      elPanel.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function back() { elPanel.style.display = "none"; window.scrollTo({top:0, behavior:"smooth"}); }
+
+    renderClients();
+    return { open: open, back: back };
+  })();
+  </script>
+</body>
+</html>
